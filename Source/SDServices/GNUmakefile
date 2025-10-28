@@ -1,5 +1,9 @@
 include $(GNUSTEP_MAKEFILES)/common.make
 
+ADDITIONAL_CFLAGS = -Wno-elaborated-enum-base
+ADDITIONAL_CXXFLAGS = -Wno-elaborated-enum-base
+
+
 PACKAGE_NAME = gnustep-boron
 SUBPROJECT_NAME = SDServices
 

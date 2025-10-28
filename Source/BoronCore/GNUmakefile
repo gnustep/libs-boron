@@ -1,9 +1,11 @@
 include $(GNUSTEP_MAKEFILES)/common.make
 
+ADDITIONAL_CFLAGS = -Wno-elaborated-enum-base
+ADDITIONAL_CXXFLAGS = -Wno-elaborated-enum-base
+
+
 PACKAGE_NAME = gnustep-boron
 SUBPROJECT_NAME = BoronCore
-
-ADDITIONAL_CCFLAGS = -std=c++11
 
 $(SUBPROJECT_NAME)_C_FILES = \
   TextCommon.c
