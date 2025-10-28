@@ -1,8 +1,8 @@
 include $(GNUSTEP_MAKEFILES)/common.make
 
-ADDITIONAL_CFLAGS = -DBUILDING_SELF_BORON -Wno-elaborated-enum-base
-ADDITIONAL_CXXFLAGS = -DBUILDING_SELF_BORON -Wno-elaborated-enum-base
-ADDITIONAL_OBJCFLAGS = -DBUILDING_SELF_BORON
+ADDITIONAL_CFLAGS = -Wno-elaborated-enum-base
+ADDITIONAL_CXXFLAGS = -Wno-elaborated-enum-base
+
 
 PACKAGE_NAME = gnustep-boron
 SUBPROJECT_NAME = BoronTypes
