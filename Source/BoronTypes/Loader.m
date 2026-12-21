@@ -25,27 +25,87 @@
 */
 
 #include "Cache.h"
+#include "BuiltinTypes.h"
 #include <CoreFoundation/CoreFoundation.h>
 #import <Foundation/Foundation.h>
 
-// FIXME: Currently, we are only loading system UTIs from a
-// (very badly defined) static location.
-//
-// This function should iterate through GNUstep apps and have
-// a minimally decent mechanism (possibly insired in Apple's
-// CoreServices bundle) to store the system UTIs plist.
-__attribute__((constructor))
-static void UTILoad() {
-  // HACK: This is needed to avoid some issues with CoreBase and constant
-  // strings.
-  [NSString load];
-  
-  // We use Objective-C and Base here because CoreBase's plist parser is
-  // broken.
-  NSString *path = @"/usr/local/share/GNUstep/utis.plist";
-  NSData *data = [NSData dataWithContentsOfFile:path];
-  NSError *err = NULL;
-  NSDictionary *plist = [NSPropertyListSerialization propertyListWithData:data options:0 format:NULL error:&err];
+/* Initialization is lazy: Objective-C classes must be registered first. */
+void
+_UTLoadDeclarations (void)
+{
+  NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
+  NSMutableArray *types = [NSMutableArray array];
+  NSUInteger i;
+  NSDictionary *extensions = [NSDictionary dictionaryWithObjectsAndKeys:
+    @"txt,text", @"public.plain-text", @"html,htm", @"public.html",
+    @"json", @"public.json", @"xml", @"public.xml",
+    @"jpg,jpeg", @"public.jpeg", @"png", @"public.png",
+    @"gif", @"com.compuserve.gif", @"tif,tiff", @"public.tiff",
+    @"svg", @"public.svg-image", @"pdf", @"com.adobe.pdf",
+    @"zip", @"public.zip-archive",
+    @"csv", @"public.comma-separated-values-text",
+    @"c", @"public.c-source", @"m", @"public.objective-c-source",
+    @"mp3", @"public.mp3", @"mp4", @"public.mpeg-4", nil];
+  NSDictionary *mimeTypes = [NSDictionary dictionaryWithObjectsAndKeys:
+    @"text/plain", @"public.plain-text", @"text/html", @"public.html",
+    @"application/json", @"public.json", @"application/xml", @"public.xml",
+    @"image/jpeg", @"public.jpeg", @"image/png", @"public.png",
+    @"image/gif", @"com.compuserve.gif", @"image/tiff", @"public.tiff",
+    @"image/svg+xml", @"public.svg-image", @"application/pdf", @"com.adobe.pdf",
+    @"application/zip", @"public.zip-archive", @"text/csv",
+    @"public.comma-separated-values-text", @"audio/mpeg", @"public.mp3",
+    @"video/mp4", @"public.mpeg-4", nil];
 
-  _UTAddPropertyListToCache((CFDictionaryRef)plist);
+  for (i = 0; i < sizeof (builtinTypes) / sizeof (builtinTypes[0]); i++)
+    {
+      NSString *identifier =
+        [NSString stringWithUTF8String: builtinTypes[i].identifier];
+      NSString *parents =
+        [NSString stringWithUTF8String: builtinTypes[i].parents];
+      NSMutableDictionary *type = [NSMutableDictionary dictionary];
+      NSMutableDictionary *tags = [NSMutableDictionary dictionary];
+      NSString *extension = [extensions objectForKey: identifier];
+      NSString *mime = [mimeTypes objectForKey: identifier];
+      [type setObject: identifier forKey: @"UTTypeIdentifier"];
+      if ([parents length] != 0)
+        [type setObject: [parents componentsSeparatedByString: @", "]
+                forKey: @"UTTypeConformsTo"];
+      if (extension != nil)
+        [tags setObject: [extension componentsSeparatedByString: @","]
+                forKey: @"public.filename-extension"];
+      if (mime != nil)
+        [tags setObject: mime forKey: @"public.mime-type"];
+      [type setObject: tags forKey: @"UTTypeTagSpecification"];
+      [types addObject: type];
+    }
+  _UTAddPropertyListToCache ((CFDictionaryRef)
+    [NSDictionary dictionaryWithObject: types
+                               forKey: @"UTExportedTypeDeclarations"]);
+
+  /* Retain support for the original system declarations file. */
+  NSDictionary *plist = [NSDictionary dictionaryWithContentsOfFile:
+    @"/usr/local/share/GNUstep/utis.plist"];
+  if (plist != nil)
+    _UTAddPropertyListToCache ((CFDictionaryRef)plist);
+
+  NSMutableArray *bundles = [NSMutableArray arrayWithArray:
+    [NSBundle allBundles]];
+  NSBundle *main = [NSBundle mainBundle];
+  if (main != nil && ![bundles containsObject: main])
+    [bundles addObject: main];
+  for (i = 0; i < [bundles count]; i++)
+    {
+      NSBundle *bundle = [bundles objectAtIndex: i];
+      NSDictionary *info = [bundle infoDictionary];
+      if (info != nil)
+        {
+          NSMutableDictionary *declarations =
+            [NSMutableDictionary dictionaryWithDictionary: info];
+          [declarations setObject: [bundle bundlePath]
+                           forKey: @"GSUTIDeclaringBundlePath"];
+          _UTAddPropertyListToCache ((CFDictionaryRef)declarations);
+        }
+    }
+  RELEASE (pool);
 }
+

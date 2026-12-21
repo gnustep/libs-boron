@@ -521,7 +521,11 @@ enum
   kUnicodeNotAChar = 0xFFFF
 };
 
-TextEncoding CreateTextEncoding(TextEncodingBase encodingBase, TextEncodingVariant encodingVariant, TextEncodingFormat encodingFormat);
+TextEncoding CreateTextEncoding (TextEncodingBase base,
+  TextEncodingVariant variant, TextEncodingFormat format);
+TextEncodingBase GetTextEncodingBase (TextEncoding encoding);
+TextEncodingVariant GetTextEncodingVariant (TextEncoding encoding);
+TextEncodingFormat GetTextEncodingFormat (TextEncoding encoding);
 
 #ifdef __cplusplus
 }

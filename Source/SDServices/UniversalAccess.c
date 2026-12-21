@@ -25,6 +25,7 @@
 */
 
 #include <HIServices/UniversalAccess.h>
+#include <CarbonCore/MacErrors.h>
 
 extern Boolean 
 UAZoomEnabled(void)
@@ -40,5 +41,6 @@ UAZoomChangeFocus(
   UAZoomChangeFocusType inType)
 {
   // FIXME: Unimplemented
-  return 0;
+  return unimpErr;
 }
+

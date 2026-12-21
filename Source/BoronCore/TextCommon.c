@@ -19,10 +19,28 @@ along with Darling.  If not, see <http://www.gnu.org/licenses/>.
 
 #include <CarbonCore/TextCommon.h>
 
-TextEncoding CreateTextEncoding(TextEncodingBase encodingBase, TextEncodingVariant encodingVariant, TextEncodingFormat encodingFormat)
+TextEncoding
+CreateTextEncoding (TextEncodingBase base, TextEncodingVariant variant,
+                    TextEncodingFormat format)
 {
-	TextEncoding rv = encodingBase & 0xff;
-	rv |= (encodingVariant << 8) & 0xff00;
-	rv |= (encodingFormat << 16) & 0xff0000;
-	return rv;
+  return (base & 0xffff) | ((variant & 0x3ff) << 16) | ((format & 0x3f) << 26);
 }
+
+TextEncodingBase
+GetTextEncodingBase (TextEncoding encoding)
+{
+  return encoding & 0xffff;
+}
+
+TextEncodingVariant
+GetTextEncodingVariant (TextEncoding encoding)
+{
+  return (encoding >> 16) & 0x3ff;
+}
+
+TextEncodingFormat
+GetTextEncodingFormat (TextEncoding encoding)
+{
+  return (encoding >> 26) & 0x3f;
+}
+

@@ -28,37 +28,53 @@
 #include <pthread.h>
 #include "PlistParser.h"
 
+extern void _UTLoadDeclarations (void);
+
+static pthread_once_t loadOnce = PTHREAD_ONCE_INIT;
+static pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
+
 static CFMutableDictionaryRef typeMap = NULL;
 static CFMutableDictionaryRef tagClassMap = NULL;
 
-void _UTAddPropertyListToCache(CFPropertyListRef plist)
+void
+_UTAddPropertyListToCache (CFPropertyListRef plist)
 {
-  static pthread_mutex_t mutex;
-  pthread_mutex_lock(&mutex);
-  
+  pthread_mutex_lock (&mutex);
+
   if (typeMap == NULL)
-    typeMap = CFDictionaryCreateMutable(NULL, 0, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+    typeMap
+        = CFDictionaryCreateMutable (NULL, 0, &kCFTypeDictionaryKeyCallBacks,
+                                     &kCFTypeDictionaryValueCallBacks);
 
   if (tagClassMap == NULL)
-    tagClassMap = CFDictionaryCreateMutable(NULL, 0, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+    tagClassMap
+        = CFDictionaryCreateMutable (NULL, 0, &kCFTypeDictionaryKeyCallBacks,
+                                     &kCFTypeDictionaryValueCallBacks);
 
-  _UTParseAppPropertyListIntoMaps(plist, typeMap, tagClassMap);
-  
-  pthread_mutex_unlock(&mutex);
+  _UTParseAppPropertyListIntoMaps (plist, typeMap, tagClassMap);
+
+  pthread_mutex_unlock (&mutex);
 }
 
-CFDictionaryRef _UTCacheCopyTypeMap()
+CFDictionaryRef
+_UTCacheCopyTypeMap ()
 {
-  if (typeMap == NULL)
-    return NULL;
-
-  return CFDictionaryCreateCopy(NULL, typeMap);
+  CFDictionaryRef result;
+  pthread_once (&loadOnce, _UTLoadDeclarations);
+  pthread_mutex_lock (&mutex);
+  result = CFDictionaryCreateCopy (NULL, typeMap);
+  pthread_mutex_unlock (&mutex);
+  return result;
 }
 
-CFDictionaryRef _UTCacheCopyTagMap()
+CFDictionaryRef
+_UTCacheCopyTagMap ()
 {
-  if (tagClassMap == NULL)
-    return NULL;
-
-  return CFDictionaryCreateCopy(NULL, tagClassMap);
+  CFDictionaryRef result;
+  pthread_once (&loadOnce, _UTLoadDeclarations);
+  pthread_mutex_lock (&mutex);
+  result = CFDictionaryCreateCopy (NULL, tagClassMap);
+  pthread_mutex_unlock (&mutex);
+  return result;
 }
+

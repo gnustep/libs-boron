@@ -25,6 +25,7 @@
 */
  
 #include <HIToolbox/CarbonEventsCore.h>
+#include <CarbonCore/MacErrors.h>
 
 UInt32 
 GetCurrentKeyModifiers(void)
@@ -36,11 +37,12 @@ GetCurrentKeyModifiers(void)
 OSStatus 
 EnableSecureEventInput(void)
 {
-  return 0;
+  return unimpErr;
 }
 
 OSStatus 
 DisableSecureEventInput(void)
 {
-  return 0;
+  return unimpErr;
 }
+

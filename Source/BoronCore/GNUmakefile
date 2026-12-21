@@ -18,7 +18,8 @@ $(SUBPROJECT_NAME)_HEADER_FILES = \
   TextEncodingConverter.h \
   UnicodeConverter.h
 
-$(SUBPROJECT_NAME)_INCLUDE_DIRS = -I../../Headers
+$(SUBPROJECT_NAME)_INCLUDE_DIRS = -I../../Headers \
+  $(BORON_DEPENDENCY_INCLUDE_DIRS)
 $(SUBPROJECT_NAME)_HEADER_FILES_DIR = ../../Headers/CarbonCore
 $(SUBPROJECT_NAME)_HEADER_FILES_INSTALL_DIR = CarbonCore
 

@@ -43,6 +43,101 @@ to <bug-gnustep@gnu.org>.
 
 Happy hacking!
 
+1.4 Compatibility status
+========================
+
+Boron implements a subset of Carbon-related CoreServices utilities. It is
+not a complete Carbon framework or a runtime for existing Mac binaries.
+
+The UTI implementation provides built-in identifiers and conformance
+relationships, common filename-extension and MIME mappings, declaration
+lookup, case-insensitive identifier comparison, cycle-safe conformance
+queries, dynamic identifiers, and OSType tag conversion. Dynamic identifier
+version a supports UTF-8, aliases, escaped tokens, and multiple values.
+The built-in registry is intentionally smaller than Apple's system database.
+
+Declarations are initialized on the first registry query. Boron loads its
+built-in types, the optional legacy /usr/local/share/GNUstep/utis.plist,
+and declarations from the main bundle and bundles already known to NSBundle.
+The first declaration of a type wins. Bundle URLs are available for types
+loaded from those bundles; built-in types do not have a declaring bundle.
+There is no application-directory scan, registration daemon, or live refresh.
+Descriptions are returned when a declaration supplies UTTypeDescription;
+localized description lookup is not implemented.
+
+Text encoding specifications use Apple's 16-bit base, 10-bit variant, and
+6-bit format layout. CreateTextEncoding and the three GetTextEncoding
+accessors are implemented. The converter supports native and explicit-endian
+UTF-16/32, UTF-8, UTF-7, MacRoman, and legacy default encodings available
+through CoreBase's encoding-name table and ICU. It preserves conversion
+state, reports consumed/produced byte counts, leaves incomplete input for
+the caller to retry, and supports flush and reset. Conversion is strict:
+unmappable characters produce errors rather than fallback substitutions.
+
+Normalization variants, historical Unicode versions, nondefault legacy
+mapping variants, and nonzero TECSetBasicOptions flags remain unsupported.
+They return errors instead of silently ignoring the requested behavior.
+The per-character converter-state snapshots favor correct retries over
+maximum throughput; this implementation has not been benchmarked.
+
+Secure event input and zoom focus changes require platform backends and
+return unimpErr. Modifier lookup and zoom detection remain unavailable and
+return zero/false. Accessibility object APIs, ColorSync operations, Carbon
+windows, menus, controls, event dispatch, Apple Events, Resource Manager,
+File Manager, printing, and general application-launching services remain
+unimplemented here. Graphics and networking umbrella includes refer to
+separate GNUstep libraries.
+
+Further compatibility work should prioritize an application's actual API
+requirements, then add differential tests against the intended macOS SDK.
+The current regression suite runs on GNUstep; it is not evidence of full
+behavioral equivalence with Apple's implementations.
+
+1.5 Building and testing the compatibility utilities
+=====================================================
+
+In addition to GNUstep Make and Base, the build needs CoreBase headers and
+library, CoreGraphics headers (for UniversalAccess), and ICU development
+headers and libraries. Use compatible builds of the GNUstep dependencies.
+
+For dependencies outside the configured GNUstep installation, pass include
+and library flags explicitly, for example from the Boron repository root:
+
+  make BORON_DEPENDENCY_INCLUDE_DIRS="-I$PWD/../libs-corebase/Headers \
+    -I$PWD/../libs-opal/Headers" \
+    BORON_DEPENDENCY_LIB_DIRS="-L$PWD/../libs-corebase/Source/obj"
+
+  LD_LIBRARY_PATH="$PWD/../libs-corebase/Source/obj:$LD_LIBRARY_PATH" \
+    make check \
+    BORON_DEPENDENCY_INCLUDE_DIRS="-I$PWD/../libs-corebase/Headers" \
+    BORON_DEPENDENCY_LIB_DIRS="-L$PWD/../libs-corebase/Source/obj"
+
+The tests load the local Boron library and need no GUI backend or display.
+They cover built-in and custom UTIs, malformed declarations, conformance
+cycles, published dynamic-identifier examples, OSType round trips, encoding
+layout, conversion errors, short output buffers, partial input, UTF-16
+surrogate pairs, and stateful UTF-7 flushing/reset.
+
+CoreBase prerequisite: its NSCFRunLoop.m must be included in its Objective-C
+source list. A checkout omitting that file can leave its bridge uninitialized
+and crash when CoreFoundation and Foundation objects are mixed. Validation
+of this change used a local CoreBase build override adding that source; no
+CoreBase source files were changed. Correct this dependency build before
+interpreting such crashes as Boron failures.
+
+Reference definitions used for compatibility:
+
+  Apple CFString.h (encoding values):
+  https://github.com/apple-oss-distributions/CF/blob/main/CFString.h
+
+  Apple SDK UTI identifiers and conformance relationships:
+  https://github.com/phracker/MacOSX-SDKs/blob/master/MacOSX10.11.sdk/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/LaunchServices.framework/Versions/A/Headers/UTCoreTypes.h
+
+  Text Encoding Conversion Manager reference:
+  https://developer.apple.com/documentation/coreservices/carbon_core/text_encoding_conversion_manager
+
+  Dynamic UTI format examples: Source/BoronTypes/dynamic-utis.html
+
    Copyright (C) 2017 Free Software Foundation
 
    Copying and distribution of this file, with or without modification,

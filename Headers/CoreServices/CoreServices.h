@@ -25,7 +25,7 @@
 */
 
 #ifndef __gnustep_boron_CoreServices
-#define __gnustep_boron_CoreService
+#define __gnustep_boron_CoreServices
 
 #include <CoreFoundation/CoreFoundation.h>
 #include <CarbonCore/CarbonCore.h>

@@ -27,105 +27,139 @@
 #include <CoreFoundation/CoreFoundation.h>
 #include <LaunchServices/UTType.h>
 
-struct _UTParserContext {
+struct _UTParserContext
+{
   CFMutableDictionaryRef typeMap;
   CFMutableDictionaryRef tagClassMap;
-  Boolean exporting;
-  CFStringRef typeIdentifier;
+  CFStringRef identifier;
 };
 
-static void _appendIdentifierToTagMatchArray(CFMutableDictionaryRef tagMap, CFStringRef singleTag, CFStringRef typeIdentifier) {
-  CFMutableArrayRef matchedIds = (CFMutableArrayRef)CFDictionaryGetValue(tagMap, singleTag);
-  if (matchedIds == NULL) {
-    matchedIds = CFArrayCreateMutable(NULL, 0, &kCFTypeArrayCallBacks);
-    CFDictionaryAddValue(tagMap, singleTag, matchedIds);
-    CFRelease(matchedIds);
-  }
-  
-  CFArrayAppendValue(matchedIds, typeIdentifier);
+static CFStringRef
+copyLowercase (CFStringRef string)
+{
+  CFMutableStringRef result = CFStringCreateMutableCopy (NULL, 0, string);
+  CFStringLowercase (result, NULL);
+  return result;
 }
 
-static void _UTParseItemTag(const void *key, const void *value, void *ctx)
+static void
+appendTag (CFMutableDictionaryRef map, CFStringRef tag, CFStringRef identifier,
+           Boolean lowercase)
 {
-  struct _UTParserContext *context = (struct _UTParserContext *)ctx;
-
-  CFStringRef typeIdentifier = context->typeIdentifier;
-  CFMutableDictionaryRef tagClassMap = context->tagClassMap;
-
-  CFStringRef class = (CFStringRef)key;
-  CFTypeRef tag = (CFTypeRef)value;
-  
-  CFMutableDictionaryRef tagMap = (CFMutableDictionaryRef)CFDictionaryGetValue(tagClassMap, class);
-
-  if (tagMap == NULL) {
-    tagMap = CFDictionaryCreateMutable(NULL, 0, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
-    CFDictionaryAddValue(tagClassMap, class, tagMap);
-    CFRelease(tagMap);
-  }
-
-  // The values for a tag can be either an array or a single string.
-  if (CFGetTypeID(tag) == CFArrayGetTypeID()) {
-    for (CFIndex i = 0; i < CFArrayGetCount((CFArrayRef)tag); i++) {
-      CFStringRef singleTag = CFArrayGetValueAtIndex(tag, i);
-      _appendIdentifierToTagMatchArray(tagMap, singleTag, typeIdentifier);
-    }
-  } else {
-    _appendIdentifierToTagMatchArray(tagMap, tag, typeIdentifier);
-  }
-}
-
-static void _UTParseItem(const void *item_, void *ctx)
-{
-  struct _UTParserContext *context = (struct _UTParserContext *)ctx;
-  
-  CFDictionaryRef item = (CFDictionaryRef)item_;
-  Boolean isExported = context->exporting;
-  
-  CFMutableDictionaryRef typeMap = context->typeMap;
-  
-  CFMutableDictionaryRef type = CFDictionaryCreateMutableCopy(NULL, 0, item);
-  CFDictionaryAddValue(type, CFSTR("GSUTIIsExported"), isExported ? kCFBooleanTrue : kCFBooleanFalse);
-  
-  CFStringRef typeIdentifier = CFDictionaryGetValue(type, kUTTypeIdentifierKey);
-  
-  if (CFDictionaryGetValue(typeMap, typeIdentifier) != NULL) {
-    /*
-     * NOTE: Apple has a mechanism in LaunchServices (which can be verified
-     * in the `lsregister` commandline tool) which ultimately consider repeated
-     * UTIs as "inactive" and they are utterly ignored by the API.
-     *
-     * Since we don't understand how this mechanism works, we'll just stop
-     * any repeated type identifiers from being processed. Later we might want
-     * to refine this logic.
-     */
+  CFStringRef key;
+  CFMutableArrayRef identifiers;
+  if (CFGetTypeID (tag) != CFStringGetTypeID ())
     return;
-  }
-  
-  CFDictionaryAddValue(typeMap, typeIdentifier, type);
-
-  context->typeIdentifier = typeIdentifier;
-  CFDictionaryRef tags = CFDictionaryGetValue(type, kUTTypeTagSpecificationKey);
-  if (tags != NULL)
-    CFDictionaryApplyFunction(tags, &_UTParseItemTag, context);
-  
-  CFRelease(type);
+  key = lowercase ? copyLowercase (tag) : CFStringCreateCopy (NULL, tag);
+  identifiers = (CFMutableArrayRef)CFDictionaryGetValue (map, key);
+  if (identifiers == NULL)
+    {
+      identifiers = CFArrayCreateMutable (NULL, 0, &kCFTypeArrayCallBacks);
+      CFDictionarySetValue (map, key, identifiers);
+      CFRelease (identifiers);
+    }
+  if (!CFArrayContainsValue (identifiers,
+                             CFRangeMake (0, CFArrayGetCount (identifiers)),
+                             identifier))
+    CFArrayAppendValue (identifiers, identifier);
+  CFRelease (key);
 }
 
-void _UTParseAppPropertyListIntoMaps(CFPropertyListRef plist,
-    CFMutableDictionaryRef typeMap, CFMutableDictionaryRef tagClassMap)
+static void
+parseTag (const void *key, const void *value, void *ctx)
+{
+  struct _UTParserContext *context = ctx;
+  CFMutableDictionaryRef tags;
+  Boolean lowercase;
+  if (CFGetTypeID (key) != CFStringGetTypeID ())
+    return;
+  tags = (CFMutableDictionaryRef)CFDictionaryGetValue (context->tagClassMap,
+                                                       key);
+  if (tags == NULL)
+    {
+      tags = CFDictionaryCreateMutable (NULL, 0, &kCFTypeDictionaryKeyCallBacks,
+                                        &kCFTypeDictionaryValueCallBacks);
+      CFDictionarySetValue (context->tagClassMap, key, tags);
+      CFRelease (tags);
+    }
+  lowercase = CFEqual (key, kUTTagClassFilenameExtension)
+              || CFEqual (key, kUTTagClassMIMEType);
+  if (CFGetTypeID (value) == CFArrayGetTypeID ())
+    {
+      CFIndex i;
+      for (i = 0; i < CFArrayGetCount (value); i++)
+        appendTag (tags, CFArrayGetValueAtIndex (value, i), context->identifier,
+                   lowercase);
+    }
+  else
+    appendTag (tags, value, context->identifier, lowercase);
+}
+
+void
+_UTParseAppPropertyListIntoMaps (CFPropertyListRef plist,
+                                 CFMutableDictionaryRef typeMap,
+                                 CFMutableDictionaryRef tagClassMap)
 {
   struct _UTParserContext context;
+  CFStringRef keys[2]
+      = { kUTExportedTypeDeclarationsKey, kUTImportedTypeDeclarationsKey };
+  int section;
+  if (plist == NULL || CFGetTypeID (plist) != CFDictionaryGetTypeID ())
+    return;
   context.typeMap = typeMap;
   context.tagClassMap = tagClassMap;
-  
-  CFArrayRef exportedTypes = CFDictionaryGetValue((CFDictionaryRef)plist,
-      kUTExportedTypeDeclarationsKey);
-  CFArrayRef importedTypes = CFDictionaryGetValue((CFDictionaryRef)plist,
-      kUTImportedTypeDeclarationsKey);
-  
-  context.exporting = TRUE;
-  CFArrayApplyFunction(exportedTypes, CFRangeMake(0, CFArrayGetCount(exportedTypes)), &_UTParseItem, &context);
-  
-  context.exporting = FALSE;
-  CFArrayApplyFunction(importedTypes, CFRangeMake(0, CFArrayGetCount(importedTypes)), &_UTParseItem, &context);
+  for (section = 0; section < 2; section++)
+    {
+      CFArrayRef types = CFDictionaryGetValue (plist, keys[section]);
+      CFIndex i;
+      if (types == NULL || CFGetTypeID (types) != CFArrayGetTypeID ())
+        continue;
+      for (i = 0; i < CFArrayGetCount (types); i++)
+        {
+          CFDictionaryRef item = CFArrayGetValueAtIndex (types, i);
+          CFMutableDictionaryRef type;
+          CFStringRef identifier;
+          CFDictionaryRef tags;
+          CFStringRef path;
+          if (CFGetTypeID (item) != CFDictionaryGetTypeID ())
+            continue;
+          identifier = CFDictionaryGetValue (item, kUTTypeIdentifierKey);
+          if (identifier == NULL
+              || CFGetTypeID (identifier) != CFStringGetTypeID ()
+              || CFStringGetLength (identifier) == 0)
+            continue;
+          identifier = copyLowercase (identifier);
+          if (CFDictionaryContainsKey (typeMap, identifier))
+            {
+              CFRelease (identifier);
+              continue;
+            }
+          type = CFDictionaryCreateMutableCopy (NULL, 0, item);
+          CFDictionarySetValue (type, kUTTypeIdentifierKey, identifier);
+          CFDictionarySetValue (type, CFSTR ("GSUTIIsExported"),
+                                section == 0 ? kCFBooleanTrue
+                                             : kCFBooleanFalse);
+          path = CFDictionaryGetValue (plist,
+                                       CFSTR ("GSUTIDeclaringBundlePath"));
+          if (path != NULL && CFGetTypeID (path) == CFStringGetTypeID ())
+            {
+              CFURLRef url = CFURLCreateWithFileSystemPath (
+                  NULL, path, kCFURLPOSIXPathStyle, TRUE);
+              if (url != NULL)
+                {
+                  CFDictionarySetValue (type, CFSTR ("GSUTIDeclaringBundleURL"),
+                                        url);
+                  CFRelease (url);
+                }
+            }
+          CFDictionarySetValue (typeMap, identifier, type);
+          context.identifier = identifier;
+          tags = CFDictionaryGetValue (type, kUTTypeTagSpecificationKey);
+          if (tags != NULL && CFGetTypeID (tags) == CFDictionaryGetTypeID ())
+            CFDictionaryApplyFunction (tags, parseTag, &context);
+          CFRelease (identifier);
+          CFRelease (type);
+        }
+    }
 }
+
